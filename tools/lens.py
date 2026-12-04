@@ -14,6 +14,8 @@ Subcommands
   fade-tv      terminal value with Holland's fade model
   pe-grid      warranted P/E by ROIC and growth (the treadmill table)
   base-rate    outside view on a sales-growth forecast, by company size
+  implied-rho  permanent ROIC the price needs, with a +-1pt grid (use instead of implied CAP years)
+  gap-return   expected abnormal return of a measured gap after the reliability shrink
   selftest     reproduces the worked numbers from the papers (run this first)
 
 Every input is a decimal (0.12 = 12%). Money in any one currency, millions fine.
@@ -145,6 +147,34 @@ def share_at_or_above(dist, g_pct):
     return above / total
 
 
+
+# --------------------------------------------------------------------------
+# Expectations Investing, read through the market-implied-expectations
+# literature (synthesis "Expectations Investing and the Literature on
+# Market-Implied Expectations", Dec 2026). Two coordinates that behave:
+# the implied PERMANENT return (linear in price, exists for every price)
+# and the expected abnormal return from a measured gap (shrunk).
+# --------------------------------------------------------------------------
+
+def implied_rho(m_over_k, roic1, r, g_k, phi=0.55):
+    """Implied permanent return on capital, two-component fade (synthesis eq. 14).
+    m_over_k = market value of operations / invested capital; roic1 = current ROIC."""
+    omega = phi * (1 + g_k)
+    a = 1 + r - omega
+    return r + (m_over_k - 1 - (roic1 - r) / a) / (1 / (r - g_k) - 1 / a)
+
+
+def base_rate_rho(roic1, class_mean=0.10, beta=0.25):
+    """Base-rate forecast of the permanent return: class mean + 25% of today's excess."""
+    return class_mean + beta * (roic1 - class_mean)
+
+
+def gap_return(gap, lam=0.85, kappa=0.11, varrho=0.96):
+    """Expected abnormal return a year from a measured value-to-price gap (Prop. 3.9-3.10):
+    (1 - varrho*lam) * kappa * gap. kappa = share of the measured gap that is real."""
+    return (1 - varrho * lam) * kappa * gap
+
+
 # Sector ROIC fade rates, US 1970-2024 ("The Neglected Value Driver", 2026).
 FADE = {
     "staples": 0.10, "health": 0.18, "discretionary": 0.18, "tech": 0.20,
@@ -269,6 +299,29 @@ def cmd_base_rate(a):
     print("Sales growth persistence is weak (3-yr correlation ~0.16). Start from the base rate, then adjust.")
 
 
+def cmd_implied_rho(a):
+    rows = []
+    for dr in (-0.01, 0.0, 0.01):
+        rows.append([implied_rho(a.m_over_k, a.roic, a.k + dr, a.g + dg, a.phi) for dg in (-0.01, 0.0, 0.01)])
+    base = base_rate_rho(a.roic, a.class_mean)
+    mid = rows[1][1]
+    print(f"Price needs a PERMANENT return on capital of {mid:.1%} (k {a.k:.1%}, long-run growth {a.g:.1%})")
+    print(f"Today's ROIC {a.roic:.1%} | base-rate permanent return {base:.1%} (class mean {a.class_mean:.0%} + 25% of the excess)")
+    print("Grid, rows k -1/0/+1 pt, columns growth -1/0/+1 pt:")
+    for dr, row in zip((-1, 0, 1), rows):
+        print(f"  k{dr:+d}: " + "  ".join(f"{x:6.1%}" for x in row))
+    print("It is market value / capital in units of return. 'Permanent' is an assumption five years of data cannot check.")
+    print("Above the base rate does NOT mean sell: markets have underpaid persistent profitability (Novy-Marx 2013).")
+
+
+def cmd_gap_return(a):
+    print(f"Measured gap {a.gap:+.0%}: expected abnormal return per year")
+    for kap in (0.03, 0.11, 0.25):
+        print(f"  share real {kap:.2f}: " + "  ".join(f"lambda {l}: {gap_return(a.gap, l, kap):+.1%}" for l in (0.8, 0.9)))
+    print(f"If the market fully agrees with you in H={a.h} years: about {a.gap / a.h:+.1%} a year (gap / H), before the shrink.")
+    print("Only a dated event that makes the market revise turns the gap into return. Name it and give it a probability.")
+
+
 def cmd_selftest(_a):
     ok = True
 
@@ -296,6 +349,17 @@ def cmd_selftest(_a):
     # What Does a P/E Multiple Mean? (2014): k 8%, 15-year value creation period
     for ro, g, want in [(0.04, 0.04, 7.1), (0.16, 0.04, 15.2), (0.24, 0.06, 18.6), (0.16, 0.08, 19.4), (0.24, 0.10, 25.7)]:
         check(f"P/E grid ROIC {ro:.0%} g {g:.0%}", warranted_pe(ro, g, 0.08), want, tol=0.06)
+    # Expectations synthesis (Dec 2026), Example 3.1/3.3: M0 1796, K0 667, ROIC 15%, r 8%, gK 4%, phi 0.55 -> 14.8%
+    check("implied permanent return, r 8%", implied_rho(1796 / 667, 0.15, 0.08, 0.04) * 100, 14.8)
+    check("implied permanent return, r 7%", implied_rho(1796 / 667, 0.15, 0.07, 0.04) * 100, 11.9)
+    check("implied permanent return, r 9%", implied_rho(1796 / 667, 0.15, 0.09, 0.04) * 100, 17.7)
+    check("base-rate permanent return", base_rate_rho(0.15) * 100, 11.25, tol=0.01)
+    # Prop 3.9: gap 20% halving every 2 yrs (lambda 0.71), varrho 0.96 -> ~6.4%/yr when all of it is real
+    check("gap 20%, halves in 2 yrs", gap_return(0.20, 0.71, 1.0) * 100, 6.4)
+    # Known-bad: a fully real gap that never closes must not return the whole gap a year
+    bad = gap_return(0.20, 1.0, 1.0) > 0.05
+    print(f"{'FAIL' if bad else 'PASS'}  known-bad guard: a gap that never closes pays only ~yield x gap")
+    ok &= not bad
     print("ALL PASS" if ok else "SOME CHECKS FAILED")
     return 0 if ok else 1
 
@@ -364,6 +428,20 @@ def main():
     s.add_argument("--sales", type=float, required=True, help="starting annual sales, $M")
     s.add_argument("--growth", type=float, help="your 10-yr sales CAGR forecast")
     s.set_defaults(fn=cmd_base_rate)
+
+    s = sub.add_parser("implied-rho", help="permanent ROIC the price needs (better than implied CAP years)")
+    s.add_argument("--m-over-k", type=float, required=True, help="EV of operations / invested capital")
+    s.add_argument("--roic", type=float, required=True, help="current ROIC")
+    s.add_argument("--k", type=float, default=0.08)
+    s.add_argument("--g", type=float, default=0.04, help="long-run growth of capital")
+    s.add_argument("--phi", type=float, default=0.55, help="persistence of the transitory part")
+    s.add_argument("--class-mean", type=float, default=0.10)
+    s.set_defaults(fn=cmd_implied_rho)
+
+    s = sub.add_parser("gap-return", help="what a measured gap is worth per year after the shrink")
+    s.add_argument("--gap", type=float, required=True, help="log(value/price), e.g. 0.30")
+    s.add_argument("--h", type=float, default=3, help="years until the market agrees")
+    s.set_defaults(fn=cmd_gap_return)
 
     s = sub.add_parser("selftest")
     s.set_defaults(fn=cmd_selftest)

@@ -357,6 +357,15 @@ Operating leverage and scale economies make margins rise with sales; price/mix c
 2. **Identify expectations opportunities.** Use historical results, PIE, competitive strategy analysis and scenarios. Find the **turbo trigger**: the value trigger whose plausible range moves value the most. Usually sales, because sales changes ripple through margins and investment, but sometimes costs or investment efficiency. Method: set a high and low range for sales growth from history, competitive analysis and base rates, translate through the value factors into margins and investment, and compute the value range.
 3. **Buy, sell or hold.** Convert scenarios into an expected value; act only when the gap between price and expected value is a sufficient after-tax margin of safety. Larger discounts give higher excess returns and faster convergence; sell when price exceeds expected value by enough to cover taxes and costs. Base rates and loss aversion are inputs.
 
+### 6.4b What a price can and cannot tell you (synthesis of the market-implied-expectations literature, Dec 2026)
+
+- A price is one equation: it fixes (expected cash flows, discount rate) only jointly. In constant growth it fixes r - g; one point of error in k is one point of error in implied growth.
+- Implied quantities measured in years (CAP, half-life) have unbounded sensitivity near the steady-state bound. In the book's Domino's case, k 5.36% gives 8 years, 4.86% gives 4, 5.86% gives 11; terminal inflation 0-2.4% gives 14 to 2 years. Prefer the implied permanent return (linear in price, exists for every price; `lens.py implied-rho`) or the growth the price needs.
+- Base rates for ROIC: a persistent share of about 25% of today's excess over the class mean, a transitory part with persistence ~0.55 (half-life about a year), fitted to Nissim and Penman (2001). Whether the persistent part is permanent cannot be learned from five lags.
+- Markets have underpaid persistent profitability (Novy-Marx 2013; Asness et al. 2019): a rule that sells everything priced above the base rate would have been short quality.
+- Expected abnormal return = your forecast of the market's revision. With a gap that closes geometrically (lambda a year), alpha = (1 - varrho x lambda) x kappa x gap, kappa = share of the measured gap that is real (0.03-0.25 in the paper's examples). A 30% measured gap is worth roughly 0.1-2 points a year (`lens.py gap-return`).
+- Protocol: mechanical core first, judgment as an overlay that may shrink or veto a position but not enlarge it until a pooled, scored record (proper scoring rule on recorded probabilities) beats the core.
+
 ### 6.5 Threshold margin (from Rappaport, *Creating Shareholder Value*)
 
 The minimum operating margin on incremental sales that just earns the cost of capital, so growth neither adds nor destroys value. Standard form (reconstructed from Rappaport's framework; verify against the book before publishing):
